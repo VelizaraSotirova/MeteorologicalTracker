@@ -156,10 +156,21 @@
                 </table>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mt-3">
+            <!-- <div class="d-flex justify-content-between align-items-center mt-3">
                 <button class="btn btn-outline-secondary btn-sm" id="btnPrevPage" disabled>Предишна</button>
                 <span class="text-muted small" id="pageIndicator">Страница 1</span>
                 <button class="btn btn-outline-secondary btn-sm" id="btnNextPage" disabled>Следваща</button>
+            </div> -->
+            <div class="d-flex align-items-center justify-content-center gap-2 my-3">
+                <button id="btnPrevPage" class="btn btn-sm btn-outline-secondary">Предишна</button>
+                
+                <span id="pageIndicator" class="d-flex align-items-center gap-1">
+                    Страница 
+                    <input type="number" id="inputPage" class="form-control form-control-sm text-center" style="width: 60px;" min="1" value="1"> 
+                    <span id="totalPagesText">от 1</span>
+                </span>
+
+                <button id="btnNextPage" class="btn btn-sm btn-outline-secondary">Следваща</button>
             </div>
         </div>
     </div>
@@ -169,7 +180,7 @@
     <script>
         const API_BASE_URL = "https://localhost:7025"; 
 
-        // Защита и проверка на сесията
+        // Security and session management
         const token = localStorage.getItem('token');
         const username = localStorage.getItem('username');
         const userRole = localStorage.getItem('role');
@@ -185,12 +196,12 @@
             if (menuImport) menuImport.classList.add('d-none');
         }
 
-        // Глобални променливи за пагинация и графики
+        // Global variables for pagination and chart instance
         let currentPage = 1;
         const pageSize = 15; 
         let weatherChartInstance = null; 
 
-        // 1. Зареждане на станциите в падащото меню
+        // 1. Load stations from backend in dropdown
         async function loadStations() {
             try {
                 const response = await fetch(`${API_BASE_URL}/api/Weather/stations`, {
@@ -210,7 +221,7 @@
             }
         }
 
-        // 2. Основна функция за извличане на данни (Разделени за Таблица и Графика)
+        // 2. Base function for loading data (Separated for Table and Chart)
         async function loadData() {
             const stationId = document.getElementById('selectStation').value;
             const fromDate = document.getElementById('fromDate').value;
@@ -222,7 +233,7 @@
                 return;
             }
 
-            // ⚠️ ФРОНТЕНД ВАЛИДАЦИЯ ПРЕДИ ИЗПРАЩАНЕ НА ЗАЯВКА
+            // Frontend validation before sending request to backend
             if (toDate < fromDate) {
                 tbody.innerHTML = `
                     <tr>
@@ -240,13 +251,13 @@
             tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4"><div class="spinner-border text-primary" role="status"></div> Зареждане...</td></tr>`;
 
             try {
-                // --- ЗАЯВКА 1: Само 15 реда за таблицата и пагинацията ---
+                // --- Query 1: Load only 15 records for the table and pagination ---
                 const tableUrl = `${API_BASE_URL}/api/Weather/measurements/${stationId}?fromDate=${fromDate}&toDate=${toDate}&page=${currentPage}&pageSize=${pageSize}`;
                 const tableResponse = await fetch(tableUrl, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
-                // ⚠️ ПРОВЕРКА ДАЛИ СЪРВЪРЪТ ВРЪЩА ГРЕШКА (400 BAD REQUEST)
+                // Check for errors in the response
                 if (!tableResponse.ok) {
                     if (tableResponse.status === 400) {
                         tbody.innerHTML = `
@@ -276,7 +287,8 @@
                     return;
                 }
 
-                // Пълнене на таблицата (точно 15 записа за текущата страница)
+                
+                // Populate the table (exactly 15 records for the current page)
                 tableResult.data.forEach((m, index) => {
                     const dateObj = new Date(m.timestamp);
                     const formattedDate = dateObj.toLocaleString('bg-BG');
@@ -291,13 +303,33 @@
                             <td><span class="badge bg-secondary">${termLabel}</span></td>
                         </tr>
                     `;
+
                     tbody.innerHTML += row;
+
+                    // Добавяме среднодневната температура след последното
+                    // измерване за съответния ден.
+                    if (m.isLastMeasurementOfDay && m.dailyAverageTemperature != null) {
+                        const averageRow = `
+                            <tr class="table-success">
+                                <td colspan="2" class="fw-bold">
+                                    <i class="fa-solid fa-temperature-half me-2"></i>
+                                    Среднодневна температура
+                                </td>
+                                <td colspan="3" class="fw-bold text-success">
+                                    ${Number(m.dailyAverageTemperature).toFixed(1)} °C
+                                </td>
+                            </tr>
+                        `;
+
+                        tbody.innerHTML += averageRow;
+                    }
                 });
+
 
                 updatePagination(tableResult.totalCount);
                 loadStatistics(stationId, fromDate, toDate);
                 
-                // --- ЗАЯВКА 2: Извличане на 500 записа наведнъж само за графиката ---
+                // --- Query 2: Load 500 records for the chart ---
                 const chartUrl = `${API_BASE_URL}/api/Weather/measurements/${stationId}?fromDate=${fromDate}&toDate=${toDate}&page=1&pageSize=500`;
                 const chartResponse = await fetch(chartUrl, {
                     headers: { 'Authorization': `Bearer ${token}` }
@@ -316,7 +348,7 @@
             }
         }
 
-        // 3. Зареждане на статистиката от С# бекенда
+        // 3. Statistics load from C# backend
         async function loadStatistics(stationId, fromDate, toDate) {
             try {
                 const statsUrl = `${API_BASE_URL}/api/Weather/statistics/${stationId}?fromDate=${fromDate}&toDate=${toDate}`;
@@ -337,7 +369,7 @@
                     const avgH = stats.averageHumidity ?? stats.AverageHumidity ?? 0;
                     const count = stats.totalMeasurements ?? stats.TotalMeasurements ?? 0;
 
-                    // Получаване на новата средна денонощна стойност (климатична)
+                    
                     const climateAvg = stats.climateAverageTemperature ?? stats.ClimateAverageTemperature;
 
                     document.getElementById('statAvgTemp').innerText = `${Number(avgT).toFixed(1)} °C`;
@@ -345,7 +377,7 @@
                     document.getElementById('statMinTemp').innerText = `${Number(minT).toFixed(1)} °C`; 
                     document.getElementById('statAvgHum').innerText = `${Number(avgH).toFixed(0)} %`;
                     
-                    // Пълнене на новата климатична карта
+                    // Filling the new climate map
                     const climateElement = document.getElementById('statClimateAvgTemp');
                     if (climateAvg !== null && climateAvg !== undefined) {
                         climateElement.innerText = `${Number(climateAvg).toFixed(1)} °C`;
@@ -360,7 +392,7 @@
             }
         }
 
-        // 4. Показване на пълната и вярна линейна графика (Chart.js)
+        // 4. Show full and correct chart (Chart.js)
         function renderChart(allMeasurements) {
             const ctx = document.getElementById('weatherChart').getContext('2d');
             document.getElementById('chartCard').classList.remove('d-none');
@@ -397,8 +429,8 @@
                         {
                             label: 'Влажност (%)',
                             data: humidities,
-                            borderColor: '#0d6efd',
-                            backgroundColor: 'rgba(13, 110, 253, 0.04)',
+                            borderColor: '#17a2b8',
+                            backgroundColor: 'rgba(23, 162, 184, 0.04)',
                             yAxisID: 'y-hum',
                             tension: 0.2,
                             pointRadius: sortedData.length > 50 ? 1 : 3,
@@ -430,7 +462,7 @@
                             title: {
                                 display: true,
                                 text: 'Влажност (%)',
-                                color: '#0d6efd',
+                                color: '#17a2b8',
                                 font: { weight: 'bold' }
                             },
                             grid: {
@@ -451,12 +483,12 @@
             document.getElementById('btnNextPage').disabled = (currentPage >= totalPages || totalPages === 0);
         }
 
-        // Слушатели на събития (Events)
+        // Listeners and events
         document.getElementById('btnLoadData').addEventListener('click', () => { currentPage = 1; loadData(); });
         document.getElementById('btnPrevPage').addEventListener('click', () => { if (currentPage > 1) { currentPage--; loadData(); } });
         document.getElementById('btnNextPage').addEventListener('click', () => { currentPage++; loadData(); });
 
-        // 🔒 АВТОМАТИЧНО ЗАКЛЮЧВАНЕ НА КРАЙНА ДАТА ПО-РАНО ОТ НАЧАЛНАТА
+        // Auto locking of the "To Date" input based on the "From Date" selection
         const fromDateInput = document.getElementById('fromDate');
         const toDateInput = document.getElementById('toDate');
 
@@ -466,7 +498,7 @@
                 toDateInput.value = this.value;
             }
         });
-        toDateInput.min = fromDateInput.value; // Инициализация на лимита
+        toDateInput.min = fromDateInput.value; // Limit initialization of the "To Date" input based on the "From Date" selection
 
         document.addEventListener('DOMContentLoaded', loadStations);
 
